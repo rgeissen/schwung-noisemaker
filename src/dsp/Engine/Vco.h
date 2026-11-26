@@ -65,6 +65,16 @@ private:
 	AudioUtils audioUtils;
 
 public:
+	// Modulation, live (get_param("live_mod")), the last sample's: osc 1's
+	// pulse width as the osc takes it (0..1, the knob plus LFO 1 and the free
+	// envelope), osc 2's FM amount (0..1, the knob plus LFO 1, the free
+	// envelope and the envelope editor), and what LFOs, the free envelope and
+	// the envelope editor add to each oscillator's pitch (semitones)
+	float liveOsc1Pw;
+	float liveOsc2Fm;
+	float liveOsc1Semis;
+	float liveOsc2Semis;
+
 	Vco(float sampleRate, 
         LfoHandler1 *lfoHandler1, 
         LfoHandler2 *lfoHandler2, 
@@ -78,6 +88,7 @@ public:
 		this->freeAdsrHandler = freeAdsrHandler;
         this->envelopeEditorHandler = envelopeEditorHandler;
         this->envelopeEditorVoiceHandler = envelopeEditorVoiceHandler;
+		this->liveOsc1Pw = this->liveOsc2Fm = this->liveOsc1Semis = this->liveOsc2Semis = 0.0f;
 
 		oldNoteValue = 0.0f;
 		currentFrequency = 440.0f;
@@ -219,6 +230,11 @@ public:
 		osc1->setPw(osc1PwSum);
 		osc2->setFm(lfoHandler1->getFm() + this->osc2Fm + this->freeAdsrHandler->getFm() + this->envelopeEditorHandler->getFmValue(this->envelopeEditorVoiceHandler->getValue()));
 		osc2->setFmFrequency(osc1->getCurrentFrequency());
+		// live_mod
+		this->liveOsc1Pw = osc1PwSum;
+		this->liveOsc2Fm = osc2->getFm();
+		this->liveOsc1Semis = osc1Note - note - osc1FineTune - osc1Tune;
+		this->liveOsc2Semis = osc2Note - note - osc2FineTune - osc2Tune;
 
 		*sample += this->osc3->process(masterNote);
 		float osc1Value = this->osc1->process(osc1Note);

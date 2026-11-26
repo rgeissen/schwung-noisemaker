@@ -1693,6 +1693,36 @@ static void v2_set_param(void *instance, const char *key, const char *val) {
     apply_engine(inst, p->engine_index, disp_to_engine(p, val));
 }
 
+/* get_param("live_mod"): where the newest sounding voice (amp envelope still
+ * open, release included) has the controls its own modulation moves, in their
+ * 0..100 units; {} while none sounds. From the fields the voice stores:
+ *   cutoff     SynthVoice::liveCutoff, the filter's 0..1 after the square:
+ *              the knob law ((8^n - 1) / 7, then squared) inverted,
+ *              n = ln(7 sqrt(c) + 1) / ln 8 (velocity, wheel, key follow,
+ *              LFOs, the envelope editor, the contour and the free envelope)
+ *   osc1_pw    Vco::liveOsc1Pw (knob, LFO 1, free envelope) x 100
+ *   osc2_fm    Vco::liveOsc2Fm (knob, LFO 1, free envelope, editor) x 100
+ *   osc1_tune  the knob + the LFOs', free envelope's and editor's semitones
+ *   osc2_tune  on its 48-semitone travel (x 100 / 48)
+ * All clamped to 0..100. */
+static int nm_live_mod(const nm_instance_t *inst, char *buf, int buf_len) {
+    SynthVoice **voices = inst->synth->liveVoices()->getAllVoices();
+    SynthVoice *nv = NULL;
+    for (int i = 0; i < VoiceManager::MAX_VOICES; i++)
+        if (voices[i]->isNotePlaying() && (!nv || (int)(voices[i]->liveStamp - nv->liveStamp) > 0)) nv = voices[i];
+    if (!nv) return snprintf(buf, buf_len, "{}");
+    const Vco *vco = nv->liveVco();
+    float c = nv->liveCutoff < 0.0f ? 0.0f : nv->liveCutoff;
+    float cut = logf(7.0f * sqrtf(c) + 1.0f) / logf(8.0f) * 100.0f;
+    float t1 = inst->eng[OSC1TUNE] * 100.0f + vco->liveOsc1Semis * (100.0f / 48.0f);
+    float t2 = inst->eng[OSC2TUNE] * 100.0f + vco->liveOsc2Semis * (100.0f / 48.0f);
+#define NM_LIVE_PCT(x) ((x) < 0.0f ? 0.0f : ((x) > 100.0f ? 100.0f : (x)))
+    return snprintf(buf, buf_len, "{\"cutoff\":%.2f,\"osc1_pw\":%.2f,\"osc2_fm\":%.2f,\"osc1_tune\":%.2f,\"osc2_tune\":%.2f}",
+                    NM_LIVE_PCT(cut), NM_LIVE_PCT(vco->liveOsc1Pw * 100.0f), NM_LIVE_PCT(vco->liveOsc2Fm * 100.0f),
+                    NM_LIVE_PCT(t1), NM_LIVE_PCT(t2));
+#undef NM_LIVE_PCT
+}
+
 static int v2_get_param(void *instance, const char *key, char *buf, int buf_len) {
     nm_instance_t *inst = (nm_instance_t *)instance;
     if (!inst || !key || !buf || buf_len <= 0) return -1;
@@ -1705,6 +1735,11 @@ static int v2_get_param(void *instance, const char *key, char *buf, int buf_len)
         return snprintf(buf, buf_len, "Noisemaker");
     if (strcmp(key, "state") == 0)
         return build_state(inst, buf, buf_len);
+    /* Modulation, live: the controls the newest voice's own modulation moves,
+     * where it has them now, in their 0..100 units; {} while nothing sounds
+     * (nm_live_mod) */
+    if (strcmp(key, "live_mod") == 0)
+        return nm_live_mod(inst, buf, buf_len);
     if (strcmp(key, "preset_name") == 0) {
         char nm[NM_MAX_RELPATH];
         nm_preset_name(inst, inst->cur_preset, nm, sizeof(nm));

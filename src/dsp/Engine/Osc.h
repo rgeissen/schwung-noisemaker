@@ -173,6 +173,12 @@ public:
         this->fm = value;
     }
 
+    // the FM amount last given (setFm), for live_mod
+    float getFm() const
+    {
+        return this->fm;
+    }
+
     void setFmFrequency(float value)
     {
         this->fmFrequency = value;

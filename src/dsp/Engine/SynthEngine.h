@@ -78,6 +78,12 @@ public:
 		initialize(sampleRate);
 	}
 
+	// the voices, for get_param("live_mod")
+	VoiceManager* liveVoices()
+	{
+		return voiceManager;
+	}
+
 	~SynthEngine()
 	{
 		delete cutoffFiltered;

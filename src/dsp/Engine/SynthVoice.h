@@ -25,6 +25,7 @@
 #define __SynthVoice_h
 
 #include "math.h"
+#include <atomic>
 #include "Vco.h"
 #include "FilterHandler.h"
 #include "Adsr.h"
@@ -82,6 +83,12 @@ private:
 
 public:
 	int noteNumber;
+	// Modulation, live (get_param("live_mod")): the cutoff the filter took on
+	// the last sample (0..1, after the square and the clamp), and the note-on
+	// order (the newest sounding voice has the highest)
+	float liveCutoff;
+	unsigned liveStamp;
+	const Vco *liveVco() const { return this->vco; }
 
 	SynthVoice(
         float sampleRate, 
@@ -118,6 +125,8 @@ private:
 	{
 		this->isNoteOn = false;
 		this->noteNumber = 60;
+		this->liveCutoff = 0.0f;
+		this->liveStamp = 0;
 		this->resonance = 0.0f;
 		this->keyfollow = 0.0f;
 
@@ -168,6 +177,7 @@ private:
 
 		if (cutoff > 1.0f) cutoff = 1.0f;
 		if (cutoff < 0.0f) cutoff = 0.0f;
+        this->liveCutoff = cutoff; // live_mod
         this->filterHandler->process(sample, cutoff, this->resonance);
 	}
 
@@ -263,6 +273,9 @@ public:
 		this->isNoteOn = true;
 		this->noteNumber = note;
 		this->countPostFilter = 0;
+		// live_mod: note-on order, one clock for every voice
+		static std::atomic<unsigned> liveClock(0);
+		this->liveStamp = liveClock.fetch_add(1, std::memory_order_relaxed) + 1;
 
         this->calcRandomDetuneFactor();
 	}
